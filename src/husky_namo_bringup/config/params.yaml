@@ -1,0 +1,444 @@
+color_obstacle_detector:
+  ros__parameters:
+    color_image_topic: /a200_0000/sensors/camera_0/color/image
+    depth_image_topic: /a200_0000/sensors/camera_0/depth/image
+    camera_info_topic: /a200_0000/sensors/camera_0/color/camera_info
+    detections_topic: /husky_namo/detections
+
+    hsv_lower: [115, 30, 30]
+    hsv_upper: [170, 255, 255]
+
+    min_area_ratio: 0.005
+    trigger_area_ratio: 0.60
+
+    consistent_frames_required: 1
+    debug_log_period_s: 0.5
+
+fsm_node:
+  ros__parameters:
+    tick_rate_hz: 10.0
+
+    detection_topic: /husky_namo/detections
+    state_topic: /husky_namo/state
+    push_request_topic: /husky_namo/push_request
+    push_status_topic: /husky_namo/push_status
+
+    detection_timeout_s: 4.0
+    post_push_cooldown_s: 2.5
+    require_rearm_after_push: true
+
+    ready_class_id: READY_TO_PUSH
+    far_class_id: FAR
+
+    push_status_idle: idle
+    push_status_approaching: approaching
+    push_status_pushing: pushing
+    push_status_stopping_after_push: stopping_after_push
+    push_status_recovering: recovering
+    push_status_completed: completed
+    push_status_failed: failed
+
+    clear_after_push: true
+    clear_timeout_s: 2.0
+    local_clear_service: /a200_0000/local_costmap/clear_entirely_local_costmap
+    global_clear_service: /a200_0000/global_costmap/clear_entirely_global_costmap
+
+    require_relocalization_after_push: true
+    initial_pose_topic: /a200_0000/initialpose
+    ready_for_goal_hold_s: 3.0
+
+    # M10 intervention gate
+    # Uzakta veya çok yanda görülen mor kutu Nav2'yi bastırmasın.
+    allow_far_to_start_approach: true
+
+    approach_start_area_ratio: 0.08
+    approach_start_max_abs_error_x: 0.75
+
+    push_start_area_ratio: 0.40
+    push_start_max_abs_error_x: 0.12
+
+    navigate_action: /navigate_to_pose
+
+push_controller:
+  ros__parameters:
+    cmd_vel_topic: /a200_0000/rc_teleop/cmd_vel
+
+    detection_topic: /husky_namo/detections
+    push_request_topic: /husky_namo/push_request
+    push_status_topic: /husky_namo/push_status
+
+    ready_class_id: READY_TO_PUSH
+    far_class_id: FAR
+
+    # M7/M10: görsel hizalama + kontrollü yaklaşma
+    approach_linear_speed: 0.18
+    approach_min_linear_speed: 0.07
+    approach_angular_speed: 0.0
+    approach_timeout_s: 26.0
+
+    approach_k_w: 1.25
+    approach_max_angular_speed: 0.75
+    approach_center_deadband: 0.05
+
+    detection_timeout_s: 4.0
+    force_push_on_approach_timeout: false
+
+    # M10 pushing gate
+    # READY_TO_PUSH gelse bile hizalanmadan pushing'e geçme.
+    push_start_area_ratio: 0.40
+    push_start_max_abs_error_x: 0.12
+
+    # READY_TO_PUSH + gate sonrası gerçek itme
+    push_linear_speed: 0.45
+    push_angular_speed: 0.0
+    push_duration_s: 8.0
+
+    # İtme sonrası geri çekilme
+    recovery_linear_speed: -0.35
+    recovery_angular_speed: 0.0
+    recovery_duration_s: 6.0
+
+    final_stop_duration_s: 0.4
+    control_rate_hz: 20.0
+
+nav_recovery_manager:
+  ros__parameters:
+    state_topic: /husky_namo/state
+
+    amcl_pose_topic: /a200_0000/amcl_pose
+    initial_pose_topic: /a200_0000/initialpose
+    goal_pose_topic: /a200_0000/goal_pose
+
+    navigate_action: /a200_0000/navigate_to_pose
+
+    # FSM bu state'e girince recovery manager çalışır.
+    trigger_state: relocalization_required
+
+    # Push başlamadan önce AMCL pose kaydetmek için izlenecek state'ler.
+    pre_push_capture_states:
+      - approaching_obstacle
+      - pushing
+
+    auto_initial_pose_enabled: true
+    auto_goal_resend_enabled: true
+
+    # 2D Goal Pose topic'e gelince hem kaydet hem NavigateToPose action'a gönder.
+    send_goal_on_goal_pose_received: true
+
+    # Push sonrası latest_amcl_pose yerine push öncesi pose kullanılacak.
+    use_pre_push_pose_for_initialpose: true
+
+    # Push + recovery sonrası robotun yaklaşık net yer değiştirmesi.
+    # İlk test için 0.50 iyi başlangıç. Gerekirse 0.3 - 0.9 arası kalibre edilir.
+    apply_push_offset: true
+    estimated_net_push_offset_m: 0.50
+
+    # Otomatik initial pose sonrası Nav2/AMCL toparlansın diye bekleme.
+    initial_pose_delay_s: 1.0
+    post_initial_pose_settle_s: 2.0
+
+    # Goal resend öncesi ikinci costmap temizliği.
+    clear_before_goal_resend: true
+    clear_timeout_s: 2.0
+    local_clear_service: /a200_0000/local_costmap/clear_entirely_local_costmap
+    global_clear_service: /a200_0000/global_costmap/clear_entirely_global_costmap
+
+    goal_resend_delay_s: 1.0
+
+    default_xy_covariance: 0.25
+    default_yaw_covariance: 0.25
+
+    debug_log_period_s: 1.0
+
+world_model_node:
+  ros__parameters:
+    detection_topic: /husky_namo/detections
+    amcl_pose_topic: /a200_0000/amcl_pose
+    
+    debug_topic: /husky_namo/world_model_debug
+    tracked_obstacle_topic: /husky_namo/tracked_obstacle
+
+    camera_horizontal_fov_deg: 70.0
+
+    area_distance_gain: 0.55
+    min_valid_depth_m: 0.10
+    max_valid_depth_m: 8.0
+
+    object_timeout_s: 1.0
+    debug_publish_rate_hz: 5.0
+    debug_log_period_s: 1.0
+
+    smoothing_alpha: 0.20
+    confidence_increase: 0.06
+    confidence_decrease: 0.10
+    min_tracked_confidence: 0.55
+
+    max_position_jump_m: 1.50
+
+decision_node:
+  ros__parameters:
+    tracked_obstacle_topic: /husky_namo/tracked_obstacle
+    decision_debug_topic: /husky_namo/decision_debug
+
+    global_path_topic: /a200_0000/plan
+    goal_pose_topic: /a200_0000/goal_pose
+
+    tracked_timeout_s: 1.5
+    path_timeout_s: 2.0
+    goal_timeout_s: 30.0
+
+    decision_publish_rate_hz: 5.0
+    debug_log_period_s: 1.0
+
+    min_confidence: 0.55
+
+    max_push_candidate_distance_m: 5.0
+    min_push_candidate_distance_m: 0.4
+
+    max_abs_error_x_for_candidate: 0.95
+    min_area_ratio_for_candidate: 0.005
+
+    # Path blocking check
+    path_blocking_distance_m: 0.75
+    path_lookahead_distance_m: 8.0
+
+    # M12-D mission corridor check
+    mission_corridor_enabled: true
+    mission_corridor_half_width_m: 1.00
+    mission_projection_min: 0.05
+    mission_projection_max: 0.95
+
+    # Push vs avoid scoring
+    push_decision_margin: 0.20
+
+    avoid_base_cost: 1.0
+    avoid_path_distance_weight: 1.0
+
+    push_base_cost: 0.6
+    push_distance_weight: 0.7
+    push_alignment_weight: 0.7
+    push_risk_weight: 0.8
+
+    blocking_strength_weight: 1.2
+    far_object_penalty_weight: 0.35
+
+pre_push_planner_node:
+  ros__parameters:
+    tracked_obstacle_topic: /husky_namo/tracked_obstacle
+    decision_debug_topic: /husky_namo/decision_debug
+    global_path_topic: /a200_0000/plan
+
+    pre_push_pose_topic: /husky_namo/pre_push_pose
+    pre_push_debug_topic: /husky_namo/pre_push_debug
+
+    planning_rate_hz: 5.0
+    debug_log_period_s: 1.0
+
+    tracked_timeout_s: 1.5
+    decision_timeout_s: 1.5
+    path_timeout_s: 2.0
+
+    required_decision: PUSH_CANDIDATE
+
+    pre_push_standoff_m: 1.00
+
+    min_pre_push_distance_from_robot_m: 0.30
+    max_pre_push_distance_from_robot_m: 8.00
+
+    path_tangent_lookahead_points: 8
+    max_object_to_path_distance_m: 1.20
+
+    # M13-B
+    # MISSION_CORRIDOR veya BOTH durumunda robot->goal yönü kullanılır.
+    use_mission_direction_when_available: true
+    prefer_mission_direction_for_both: true
+
+plan_monitor_node:
+  ros__parameters:
+    global_path_topic: /a200_0000/plan
+    detection_topic: /husky_namo/detections
+    goal_pose_topic: /a200_0000/goal_pose
+        
+    plan_monitor_debug_topic: /husky_namo/plan_monitor_debug
+    push_trigger_debug_topic: /husky_namo/push_trigger_debug
+
+    push_episode_state_topic: /husky_namo/push_episode_state
+      
+    monitor_rate_hz: 5.0
+    debug_log_period_s: 1.0
+
+    min_plan_points: 5
+    min_baseline_length_m: 0.5
+
+    length_ratio_trigger_threshold: 1.35
+    length_delta_trigger_threshold_m: 2.0
+    mean_deviation_trigger_threshold_m: 0.75
+
+    detection_timeout_s: 1.0
+    ready_class_id: READY_TO_PUSH
+    far_class_id: FAR
+    min_detection_area_ratio: 0.005
+
+    trigger_cooldown_s: 5.0
+    enable_push_trigger: true
+
+    auto_reset_baseline_when_plan_improves: true
+    baseline_accept_ratio: 1.15
+
+    # M14-C2 safety
+    require_goal_seen_before_trigger: true
+    startup_ignore_duration_s: 3.0
+    goal_reset_grace_s: 2.0
+
+simple_nav_cancel_coordinator_node:
+  ros__parameters:
+    push_trigger_debug_topic: /husky_namo/push_trigger_debug
+    goal_pose_topic: /a200_0000/goal_pose
+    state_topic: /husky_namo/simple_stop_state
+
+    nav2_cancel_service: /a200_0000/navigate_to_pose/_action/cancel_goal
+
+    state_publish_rate_hz: 5.0
+    debug_log_period_s: 1.0
+
+    allow_retrigger_after_reset: true
+    startup_ignore_duration_s: 3.0
+    goal_reset_ignore_duration_s: 1.5
+
+push_episode_manager_node:
+  ros__parameters:
+    simple_stop_state_topic: /husky_namo/simple_stop_state
+    push_trigger_debug_topic: /husky_namo/push_trigger_debug
+    goal_pose_topic: /a200_0000/goal_pose
+    detection_topic: /husky_namo/detections
+
+    push_episode_state_topic: /husky_namo/push_episode_state
+    push_plan_debug_topic: /husky_namo/push_plan_debug
+    approach_pose_debug_topic: /husky_namo/approach_pose_debug
+
+    navigate_action: /a200_0000/navigate_to_pose
+
+    map_frame: map
+    base_frame: base_link
+
+    state_publish_rate_hz: 5.0
+    debug_log_period_s: 1.0
+
+    analyze_debug_duration_s: 0.2
+
+    detection_timeout_s: 4.0
+    ready_class_id: READY_TO_PUSH
+    far_class_id: FAR
+    min_detection_area_ratio: 0.005
+
+    analyze_requires_detection: true
+
+    # Approach pose geometry
+    debug_push_distance_m: 0.60
+    debug_standoff_m: 1.45
+
+    use_map_based_approach_pose: true
+    camera_horizontal_half_fov_rad: 0.60
+    min_valid_detection_depth_m: 0.30
+    max_valid_detection_depth_m: 8.00
+
+    # Approach validation - gevşek
+    max_abs_detection_error_x_for_approach: 1.50
+    min_approach_distance_from_robot_m: 0.10
+    max_approach_distance_from_robot_m: 8.00
+    reject_approach_pose_if_invalid: false
+
+    # M20-D costmap-feasible approach pose
+    enable_costmap_feasible_approach: true
+    global_costmap_topic: /a200_0000/global_costmap/costmap
+
+    approach_standoff_candidates_m: [1.20, 1.45, 1.70, 2.00]
+    approach_lateral_candidates_m: [0.00]
+
+    approach_costmap_occupied_threshold: 80
+    approach_costmap_unknown_is_blocked: true
+    approach_costmap_safety_radius_m: 0.25
+
+    fallback_to_geometric_approach_if_no_feasible_candidate: true
+
+    # Nav2 approach
+    enable_approach_skeleton: true
+    approach_debug_duration_s: 1.5
+    skip_real_approach_until_map_pose_available: false
+    enable_real_approach_nav2: true
+    approach_goal_timeout_s: 40.0
+
+    # FALLBACK / RESUME
+    enable_fallback_resume: false
+    fallback_resume_delay_s: 1.0
+
+    # Attempt limits
+    max_push_attempts_per_obstacle: 3
+    max_total_push_attempts: 4
+
+    # EXECUTE + RECOVER
+    execute_cmd_vel_topic: /a200_0000/rc_teleop/cmd_vel
+
+    execute_requires_detection: true
+    execute_detection_timeout_s: 3.0
+    execute_max_abs_error_x: 1.20
+    execute_min_depth_m: 0.10
+    execute_max_depth_m: 4.00
+
+    # M21 aggressive one-shot push
+    execute_push_linear_speed: 0.45
+    execute_push_duration_s: 8.0
+
+    enable_recovery_after_push: true
+    execute_recovery_linear_speed: -0.30
+    execute_recovery_duration_s: 2.2
+
+    execute_final_stop_duration_s: 0.8
+
+    # CONTACT APPROACH
+    enable_contact_approach: true
+    contact_approach_linear_speed: 0.18
+    contact_target_depth_m: 0.25
+    contact_approach_timeout_s: 8.0
+    contact_max_abs_error_x: 1.20
+    contact_angular_kp: 0.25
+    contact_max_angular_speed: 0.20
+
+    # VERIFY / RESUME
+    local_clear_service: /a200_0000/local_costmap/clear_entirely_local_costmap
+    global_clear_service: /a200_0000/global_costmap/clear_entirely_global_costmap
+
+    enable_costmap_clear_after_push: true
+    wait_after_costmap_clear_s: 0.8
+    enable_resume_after_verify: true
+
+    # Repeat push after bad resume plan
+    enable_repeat_push_if_resume_plan_bad: true
+    resume_plan_verify_delay_s: 2.0
+    repeat_push_wait_s: 0.3
+    require_movable_detection_for_repeat_push: true
+
+    # Initial pose reset after approach
+    initialpose_topic: /a200_0000/initialpose
+    enable_initialpose_reset_after_approach: true
+    wait_after_initialpose_s: 0.7
+
+    initialpose_covariance_xy: 0.25
+    initialpose_covariance_yaw: 0.10
+
+    # Align push yaw + yaw lock during push
+    enable_align_push_yaw: true
+    align_push_yaw_tolerance_rad: 0.07
+    align_push_yaw_timeout_s: 4.0
+    align_push_yaw_kp: 1.20
+    align_push_yaw_max_angular_speed: 0.45
+
+    execute_push_yaw_lock_enabled: true
+    execute_push_yaw_kp: 0.60
+    execute_push_max_angular_speed: 0.20
+
+    # Distance-based closed-loop push
+    use_distance_based_push: true
+    execute_push_distance_m: 1.40
+    execute_push_max_duration_s: 8.0
+    execute_push_min_duration_s: 1.5

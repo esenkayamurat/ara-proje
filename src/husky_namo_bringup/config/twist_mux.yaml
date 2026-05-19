@@ -1,0 +1,18 @@
+twist_mux:
+  ros__parameters:
+    topics:
+      navigation:
+        topic: /husky_namo/cmd_vel_nav
+        timeout: 0.5
+        priority: 10
+
+      push:
+        topic: /husky_namo/cmd_vel_push
+        timeout: 0.5
+        priority: 100
+
+    locks:
+      e_stop:
+        topic: /husky_namo/twist_mux_e_stop
+        timeout: 0.0
+        priority: 255
